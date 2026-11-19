@@ -1,0 +1,73 @@
+[
+  {
+    "name": "job root: skip validation",
+    "file": "cmd/classify-bash/hook.go",
+    "old": "jobScratch: validJobScratchDir(jobDir, ev.CWD),",
+    "new": "jobScratch: jobDir + \"/tmp\",",
+    "expect": "killed",
+    "run": "TestValidJobScratchDir|TestJobScratchRedirect|TestHookHostJobScratch|TestScratchRedirectNotAllow|TestValidScratchDir"
+  },
+  {
+    "name": "job root: filepath.Join cleans an unclean CLAUDE_JOB_DIR",
+    "file": "cmd/classify-bash/scratch.go",
+    "old": "return validScratchPath(jobDir+\"/tmp\", cwd)",
+    "new": "return validScratchPath(filepath.Join(jobDir, \"tmp\"), cwd)",
+    "expect": "killed",
+    "run": "TestValidJobScratchDir|TestJobScratchRedirect|TestHookHostJobScratch|TestScratchRedirectNotAllow|TestValidScratchDir"
+  },
+  {
+    "name": "job root: event cwd not guarded",
+    "file": "cmd/classify-bash/scratch.go",
+    "old": "return validScratchPath(jobDir+\"/tmp\", cwd)",
+    "new": "return validScratchPath(jobDir+\"/tmp\", nil)",
+    "expect": "killed",
+    "run": "TestValidJobScratchDir|TestJobScratchRedirect|TestHookHostJobScratch|TestScratchRedirectNotAllow|TestValidScratchDir"
+  },
+  {
+    "name": "job root: empty CLAUDE_JOB_DIR not refused",
+    "file": "cmd/classify-bash/scratch.go",
+    "old": "\tif jobDir == \"\" {\n\t\treturn \"\"\n\t}\n\treturn validScratchPath",
+    "new": "\tif false {\n\t\treturn \"\"\n\t}\n\treturn validScratchPath",
+    "expect": "survives",
+    "why": "\"\" + \"/tmp\" is \"/tmp\", which scratchDirShapeOK refuses as too shallow: a second lock behind the shape check",
+    "run": "TestValidJobScratchDir|TestJobScratchRedirect|TestHookHostJobScratch|TestScratchRedirectNotAllow|TestValidScratchDir"
+  },
+  {
+    "name": "scratch roots: path shape not checked per root",
+    "file": "internal/engine/scratch.go",
+    "old": "if dir != \"\" && scratchTargetShapeOK(dir, path) {",
+    "new": "if dir != \"\" {",
+    "expect": "killed",
+    "run": "TestValidJobScratchDir|TestJobScratchRedirect|TestHookHostJobScratch|TestScratchRedirectNotAllow|TestValidScratchDir"
+  },
+  {
+    "name": "scratch roots: filesystem check skipped",
+    "file": "internal/engine/scratch.go",
+    "old": "\t\t\treturn h.ScratchWritable(path)",
+    "new": "\t\t\treturn true",
+    "expect": "killed",
+    "run": "TestValidJobScratchDir|TestJobScratchRedirect|TestHookHostJobScratch|TestScratchRedirectNotAllow|TestValidScratchDir"
+  },
+  {
+    "name": "scratch roots: empty root kept",
+    "file": "cmd/classify-bash/scratch.go",
+    "old": "\t\tif d != \"\" {\n\t\t\tdirs = append(dirs, d)",
+    "new": "\t\tif true {\n\t\t\tdirs = append(dirs, d)",
+    "expect": "killed",
+    "run": "TestValidJobScratchDir|TestJobScratchRedirect|TestHookHostJobScratch|TestScratchRedirectNotAllow|TestValidScratchDir"
+  },
+  {
+    "name": "docker logs: -f back to --filter (takes a value)",
+    "file": "internal/engine/commands.go",
+    "old": "\t\t\t\"logs\":    dockerLogsSpec(),",
+    "new": "\t\t\t\"logs\":    dockerCommonSpec(),",
+    "expect": "killed"
+  },
+  {
+    "name": "docker logs: -f takes a value",
+    "file": "internal/engine/commands.go",
+    "old": "{Short: \"f\", Long: \"follow\"},\n\t\t\t{Long: \"since\", TakesArg: true},\n\t\t\t{Long: \"until\", TakesArg: true},\n\t\t\t{Short: \"n\", Long: \"tail\"",
+    "new": "{Short: \"f\", Long: \"follow\", TakesArg: true},\n\t\t\t{Long: \"since\", TakesArg: true},\n\t\t\t{Long: \"until\", TakesArg: true},\n\t\t\t{Short: \"n\", Long: \"tail\"",
+    "expect": "killed"
+  }
+]

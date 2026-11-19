@@ -736,11 +736,31 @@ nothing *itself*; it just names the program that does.
    `Positional`'s refusal of an unseen operand (a non-`ArgvDataSafe` spec refuses
    it first), and the `Value` check on the `DashValueOK` path (no spec combines the
    two yet).
-2. **Sibling-subcommand check.** The `--textconv` miss came from testing a flag
-   on `git log`/`git blame` (where it is not whitelisted) and concluding "git is
-   clean" — it was whitelisted on `cat-file` and `grep`. Any audit must walk the
-   spec data per subcommand, not sample invocations. Worth a mechanical helper:
-   dump every (subcommand, flag) pair rather than eyeballing.
+   **`docker` and `systemctl` walked 2026-11-19 — no exec, write or credential
+   path; one arity divergence fixed.** Each subcommand's flags were checked against
+   the installed tools' own `--help` (docker 29, systemd 260), then probed through
+   the live hook. Refused: docker's daemon-choosing globals (`-H`, `--host`,
+   `--context`, `--config`) before or after the subcommand; systemctl's `-H`/`--host`
+   (runs ssh), `-M`, `--root`, `--image`; mutating verbs behind read flags; pager and
+   editor env prefixes. docker's `--format` template has no file, env or exec
+   function. **The divergence:** the shared docker flag set read `-f` as `--filter`,
+   which takes a value, but in `docker logs` it is boolean `--follow`, so
+   `docker logs -f -H ssh://h c` classified allow with `-H` unchecked. It was not an
+   exec path at docker 29, which refuses root flags after the subcommand and whose
+   `logs` flags are all data. `logs` now has its own flag set (`dockerLogsSpec`),
+   pinned in `TestMustNotAllow` and by two mutants. **A new question for the
+   audit:** does the spec's arity match the program's, per subcommand? A spec that
+   thinks a flag takes a value when the program does not leaves the next token
+   unchecked.
+2. **Sibling-subcommand check — helper shipped (2026-11-19).** The `--textconv` miss
+   came from testing a flag on `git log`/`git blame` (where it is not whitelisted)
+   and concluding "git is clean"; it was whitelisted on `cat-file` and `grep`. Any
+   audit must walk the spec data per subcommand, not sample invocations.
+   `FLAG_INVENTORY=- go test -run TestFlagInventory ./internal/engine/` prints every
+   (command path, flag) pair with its arity, any value or program guard, and a
+   `look` mark on program-, host- or file-shaped names. Each positional row shows
+   whether any operand is accepted and whether it is guarded. Compare a command's
+   arity rows against its own `--help`.
 3. **Consider a standing test.** Everything found is pinned individually in
    `TestMustNotAllow`, but nothing *prevents the next one*. An enumeration test
    that fails when a spec adds a `TakesArg` flag whose name matches a suspicious
@@ -781,7 +801,21 @@ were top-level and 87% `.txt`, so the strict shape costs almost nothing. The fea
 is off (old behaviour) when the event has no usable `scratchpad_dir`, and on
 Windows/Plan 9, where ownership cannot be read.
 
+### Second root — **IMPLEMENTED (2026-11-19)**
+A background job's `$CLAUDE_JOB_DIR/tmp`, read from the hook's own environment and
+validated like `scratchpad_dir` (DESIGN.md "Scratchpad writes"). Motivation, from the
+consuming machine's prompt log: background jobs write there because the harness
+tells them to. A replay of one corpus window (about 5k prompted commands) found
+about 400 that were read-only apart from such a write. About 300 of those named the
+folder literally, which this covers.
+
 ### Open
+- **`$CLAUDE_JOB_DIR` as a bound value.** The other ~85 spelled the target
+  `o=$CLAUDE_JOB_DIR/tmp/x.out; … > "$o"`. Allowing that needs the engine to resolve
+  one environment variable to the value the hook saw. Today no environment value is
+  trusted: §6 binds only literals and refuses set names. The open question is
+  whether the Bash tool's shell can ever disagree with the hook's environment
+  (an exported override from an earlier call in a persistent shell). Undesigned.
 - **Extensions.** The list is deliberately short and data-only. Source-file dumps
   (`.cs`, `.ts`) were seen in the corpus; adding one is a judgment that no allowed
   command auto-loads that suffix as configuration or code.

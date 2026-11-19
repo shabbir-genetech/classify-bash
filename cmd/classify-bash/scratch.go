@@ -31,9 +31,11 @@ import (
 
 // osHost is the engine.Host for a command about to run on this machine: the
 // environment is this process's (which the host's shell inherits), and the
-// scratchpad is whatever validScratchDir accepted, or none.
+// scratch directories are whatever validScratchDir and validJobScratchDir
+// accepted, or none.
 type osHost struct {
-	scratch string
+	scratch    string // the event's scratchpad_dir
+	jobScratch string // a background job's $CLAUDE_JOB_DIR/tmp
 }
 
 var _ engine.Host = osHost{}
@@ -43,10 +45,18 @@ func (osHost) EnvSet(name string) bool {
 	return set
 }
 
-func (h osHost) ScratchDir() string { return h.scratch }
+func (h osHost) ScratchDirs() []string {
+	var dirs []string
+	for _, d := range []string{h.scratch, h.jobScratch} {
+		if d != "" {
+			dirs = append(dirs, d)
+		}
+	}
+	return dirs
+}
 
 func (h osHost) ScratchWritable(path string) bool {
-	return h.scratch != "" && scratchFileWritable(path)
+	return len(h.ScratchDirs()) > 0 && scratchFileWritable(path)
 }
 
 // validScratchDir decodes the event's scratchpad_dir and returns it only when
@@ -61,6 +71,26 @@ func validScratchDir(raw, cwd json.RawMessage) string {
 	if json.Unmarshal(raw, &dir) != nil || dir == "" {
 		return ""
 	}
+	return validScratchPath(dir, cwd)
+}
+
+// validJobScratchDir is the second scratch root: a background job's tmp folder.
+// Claude Code tells a background job to put temporary files in $CLAUDE_JOB_DIR/tmp,
+// but the event's scratchpad_dir names the session scratchpad instead, so every
+// such write used to prompt. The harness injects CLAUDE_JOB_DIR into the hook's
+// own environment (it is absent from the claude process's), and a command cannot
+// change that environment. jobDir is that value; the folder must pass every
+// check the event's scratchpad does. It is joined by concatenation, not
+// filepath.Join, so an unclean jobDir stays unclean and is refused.
+func validJobScratchDir(jobDir string, cwd json.RawMessage) string {
+	if jobDir == "" {
+		return ""
+	}
+	return validScratchPath(jobDir+"/tmp", cwd)
+}
+
+// validScratchPath is the shared half of the two: dir is real and private.
+func validScratchPath(dir string, cwd json.RawMessage) string {
 	if !scratchDirShapeOK(dir) {
 		return ""
 	}

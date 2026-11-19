@@ -60,8 +60,10 @@ Reading in this order is the fastest way to understand one event end to end:
   the operator explicitly asked to be loud about. Everything else fails open.
 - **`cmd/classify-bash/scratch.go`** + **`scratch_unix.go`/`scratch_other.go`** —
   the OS `engine.Host` (`osHost`) and the filesystem half of scratchpad writes
-  (§10): `validScratchDir` (per-call validation of the event's `scratchpad_dir`)
-  and `scratchFileWritable` (absent, or a regular file we own with one link).
+  (§10): `validScratchDir` (per-call validation of the event's `scratchpad_dir`),
+  `validJobScratchDir` (the second root, a background job's `$CLAUDE_JOB_DIR/tmp`
+  from the hook's own environment; `hookHost` in `hook.go` assembles both), and
+  `scratchFileWritable` (absent, or a regular file we own with one link).
   Ownership needs `syscall.Stat_t`, so the non-Unix build reports failure and the
   feature is off.
 - **`cmd/classify-bash/doctor.go`** — reads the log and reports drift plus the
@@ -171,6 +173,7 @@ nix build            # build the binary as a Nix derivation -> ./result/bin/clas
 go run scripts/mutate.go testdata/mutants/*.json   # mutation pass: every safety check must be caught
 SED_ORACLE=1 go test -run TestSedScriptAgainstGNUSandbox ./internal/engine/  # GNU sed judges the sed parser (~30 s; always in flake check)
 CORPUS=corpus.jsonl scripts/replay-diff.sh master  # per-record decisions vs a rev; exit 1 if an allow is lost
+FLAG_INVENTORY=- go test -run TestFlagInventory ./internal/engine/  # every (command path, flag) pair, for §9 audits
 ./scripts/gen-third-party-licenses.sh  # regenerate THIRD_PARTY_LICENSES (in nix develop)
 ```
 

@@ -2285,7 +2285,7 @@ func dockerSpec() *commandSpec {
 		Subcommands: map[string]*commandSpec{
 			"ps":      dockerCommonSpec(),
 			"images":  dockerCommonSpec(),
-			"logs":    dockerCommonSpec(),
+			"logs":    dockerLogsSpec(),
 			"inspect": dockerCommonSpec(),
 			"version": dockerCommonSpec(),
 			"info":    dockerCommonSpec(),
@@ -2313,6 +2313,29 @@ func dockerCommonSpec() *commandSpec {
 			{Long: "details"},
 			{Long: "type", TakesArg: true},
 			{Long: "digests"},
+			{Long: "help"},
+		},
+		AllowAnyPositional: true,
+	}
+}
+
+// dockerLogsSpec is `docker logs`'s own flag set. The shared dockerCommonSpec
+// reads -f as --filter, which takes a value, but in `docker logs` -f is boolean
+// --follow, so under the shared set the token after -f went unchecked:
+// `docker logs -f -H ssh://h c` classified allow (FUTURE-WORK §9, 2026-11-19
+// re-audit). Not an exec path at docker 29: docker refuses root flags after the
+// subcommand, and every flag `logs` takes is data. The arity must match the
+// program's anyway, or the next flag `logs` gains is the hole.
+func dockerLogsSpec() *commandSpec {
+	return &commandSpec{
+		Style: styleGNU,
+		Flags: []flagSpec{
+			{Long: "details"},
+			{Short: "f", Long: "follow"},
+			{Long: "since", TakesArg: true},
+			{Long: "until", TakesArg: true},
+			{Short: "n", Long: "tail", TakesArg: true},
+			{Short: "t", Long: "timestamps"},
 			{Long: "help"},
 		},
 		AllowAnyPositional: true,

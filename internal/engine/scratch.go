@@ -30,11 +30,15 @@ var scratchExts = map[string]bool{
 }
 
 // scratchWriteOK reports whether path (already exact, see exactPath) may be
-// written: a top-level data file in the Host's scratchpad, which the Host
-// confirms cannot carry the write elsewhere.
+// written: a top-level data file in one of the Host's scratch directories,
+// which the Host confirms cannot carry the write elsewhere.
 func scratchWriteOK(path string, h Host) bool {
-	dir := h.ScratchDir()
-	return dir != "" && scratchTargetShapeOK(dir, path) && h.ScratchWritable(path)
+	for _, dir := range h.ScratchDirs() {
+		if dir != "" && scratchTargetShapeOK(dir, path) {
+			return h.ScratchWritable(path)
+		}
+	}
+	return false
 }
 
 // scratchTargetShapeOK is the path-only half of scratchWriteOK.

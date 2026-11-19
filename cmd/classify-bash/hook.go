@@ -106,10 +106,7 @@ func classifyEvent(s strictness) int {
 	}
 	currentCommand = ev.ToolInput.Command
 
-	// The scratchpad is the only thing the event tells the engine about the
-	// machine, and it is validated here, on the host side, every call.
-	host := osHost{scratch: validScratchDir(ev.ScratchpadDir, ev.CWD)}
-	res := engine.ClassifyWith(ev.ToolInput.Command, host)
+	res := engine.ClassifyWith(ev.ToolInput.Command, hookHost(ev, os.Getenv("CLAUDE_JOB_DIR")))
 	if res.Class == engine.Unparseable && s.onUnknownAST == "fail" {
 		failLoud("%v", res.Err)
 	}
@@ -118,6 +115,18 @@ func classifyEvent(s strictness) int {
 	}
 	logging.LogNonAllow(logCfg, "fallthrough", ev.ToolInput.Command, "")
 	return 0
+}
+
+// hookHost is the Host a hook call classifies with, split out so it is testable
+// without stdin: the event's scratchpad_dir and, for a background job, the
+// job's tmp folder (jobDir is the hook's own CLAUDE_JOB_DIR), each validated
+// here, on the host side, every call. They are the only things the engine learns
+// about the machine beyond the environment.
+func hookHost(ev *claude.Event, jobDir string) osHost {
+	return osHost{
+		scratch:    validScratchDir(ev.ScratchpadDir, ev.CWD),
+		jobScratch: validJobScratchDir(jobDir, ev.CWD),
+	}
 }
 
 // shouldAllow is the hook's decision, split out so it is testable without stdin

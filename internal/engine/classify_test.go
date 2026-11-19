@@ -201,6 +201,8 @@ func TestMustAllow(t *testing.T) {
 		"docker ps -a",
 		"docker images",
 		"docker logs -f mycontainer",
+		"docker logs -t --tail 50 mycontainer",
+		"docker logs -n 5 --since 10m -f mycontainer",
 		"docker inspect mycontainer",
 		"docker version",
 		"docker info",
@@ -684,6 +686,12 @@ func TestMustNotAllow(t *testing.T) {
 
 		// docker subcommands outside whitelist
 		"docker run alpine",
+		// -f is boolean --follow in `logs`; read as --filter it swallowed the next
+		// token unchecked (2026-11-19 re-audit).
+		"docker logs -f -H ssh://h mycontainer",
+		"docker logs -f --host=tcp://h:2375 mycontainer",
+		"docker logs -f --config /tmp/x mycontainer",
+		"docker logs --filter x mycontainer",
 		"docker exec mycontainer sh",
 		"docker pull alpine",
 		"docker rm mycontainer",

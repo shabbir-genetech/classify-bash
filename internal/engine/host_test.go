@@ -12,7 +12,12 @@ type testHost struct {
 }
 
 func (h testHost) EnvSet(name string) bool { return h.env[name] }
-func (h testHost) ScratchDir() string      { return h.scratch }
+func (h testHost) ScratchDirs() []string {
+	if h.scratch == "" {
+		return nil
+	}
+	return []string{h.scratch}
+}
 func (h testHost) ScratchWritable(path string) bool {
 	return h.writable != nil && h.writable(path)
 }

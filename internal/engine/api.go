@@ -65,11 +65,12 @@ type Host interface {
 	// run in. A binding to such a name would change child processes, so the
 	// engine refuses it.
 	EnvSet(name string) bool
-	// ScratchDir is a directory the host has validated as private scratch
-	// space for this command, or "" when there is none.
-	ScratchDir() string
+	// ScratchDirs are the directories the host has validated as private
+	// scratch space for this command; none when empty. Each is checked on its
+	// own, so a target must sit at the top of one of them.
+	ScratchDirs() []string
 	// ScratchWritable reports whether the file at path — already exact, and
-	// already a top-level data file in ScratchDir by the engine's own rules —
+	// already a top-level data file in one of ScratchDirs by the engine's own rules —
 	// can be written without the write landing anywhere else: absent, or a
 	// regular file owned by this user with one link.
 	ScratchWritable(path string) bool
@@ -81,7 +82,7 @@ type Host interface {
 type noHost struct{}
 
 func (noHost) EnvSet(string) bool          { return true }
-func (noHost) ScratchDir() string          { return "" }
+func (noHost) ScratchDirs() []string       { return nil }
 func (noHost) ScratchWritable(string) bool { return false }
 
 // Classify reports what the engine can conclude about cmd with no Host. It

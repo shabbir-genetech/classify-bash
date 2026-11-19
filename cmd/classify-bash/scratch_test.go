@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/shabbir-genetech/classify-bash/internal/adapter/claude"
 	"github.com/shabbir-genetech/classify-bash/internal/engine"
 )
 
@@ -203,5 +204,116 @@ func TestScratchRedirectNotAllow(t *testing.T) {
 	c := "grep -n foo f > " + dir + "/out.txt"
 	if got := classifyIn(c, ""); got != engine.NotReadOnly {
 		t.Errorf("classifyCommandIn(%q, \"\") = %v, want FallThrough", c, got)
+	}
+}
+
+// jobFixture makes a background job's folder with a private tmp inside it and
+// returns the job folder.
+func jobFixture(t *testing.T) string {
+	t.Helper()
+	job := scratchFixture(t)
+	if err := os.Mkdir(filepath.Join(job, "tmp"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return job
+}
+
+func TestValidJobScratchDir(t *testing.T) {
+	job := jobFixture(t)
+	if got := validJobScratchDir(job, nil); got != job+"/tmp" {
+		t.Fatalf("validJobScratchDir(%q) = %q, want %q", job, got, job+"/tmp")
+	}
+
+	noTmp := scratchFixture(t)
+	linkTmp := scratchFixture(t)
+	if err := os.Symlink(filepath.Join(job, "tmp"), filepath.Join(linkTmp, "tmp")); err != nil {
+		t.Fatal(err)
+	}
+	shared := jobFixture(t)
+	if err := os.Chmod(filepath.Join(shared, "tmp"), 0o770); err != nil {
+		t.Fatal(err)
+	}
+	fileTmp := scratchFixture(t)
+	if err := os.WriteFile(filepath.Join(fileTmp, "tmp"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, jobDir := range map[string]string{
+		"unset":          "",
+		"relative":       "a/b/c",
+		"root":           "/",        // "//tmp": not clean
+		"not clean":      job + "/.", // filepath.Join would clean this to job/tmp
+		"dot-dot":        job + "/../" + filepath.Base(job),
+		"no tmp":         noTmp,
+		"tmp is symlink": linkTmp,
+		"group-writable": shared,
+		"tmp is a file":  fileTmp,
+	} {
+		if got := validJobScratchDir(jobDir, nil); got != "" {
+			t.Errorf("%s: validJobScratchDir(%q) = %q, want rejected", name, jobDir, got)
+		}
+	}
+	// The event's cwd is guarded for this root too.
+	if got := validJobScratchDir(job, rawJSON(t, job+"/tmp/proj")); got != "" {
+		t.Errorf("validJobScratchDir with event cwd inside it = %q, want rejected", got)
+	}
+}
+
+func TestJobScratchRedirect(t *testing.T) {
+	pad := scratchFixture(t)
+	jobTmp := jobFixture(t) + "/tmp"
+	if err := os.Mkdir(filepath.Join(jobTmp, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	both := fsHost{osHost{scratch: pad, jobScratch: jobTmp}}
+	jobOnly := fsHost{osHost{jobScratch: jobTmp}}
+	for _, c := range []string{
+		"grep -n foo f > JOB/out.txt",
+		"grep -n foo f > PAD/out.txt", // the scratchpad still works beside it
+		`J=JOB; grep -n foo f > "$J/o.json" 2>&1; cat "$J/o.json"`,
+	} {
+		c = strings.NewReplacer("JOB", jobTmp, "PAD", pad).Replace(c)
+		if got := engine.ClassifyWith(c, both).Class; got != engine.ReadOnly {
+			t.Errorf("both roots: %q = %v, want Allow", c, got)
+		}
+	}
+	if c := "grep -n foo f > " + jobTmp + "/out.txt"; engine.ClassifyWith(c, jobOnly).Class != engine.ReadOnly {
+		t.Errorf("job root alone: %q should allow", c)
+	}
+	// The engine's path rules hold in the job root exactly as in the scratchpad.
+	for _, c := range []string{
+		"grep -n foo f > JOB/sub/a.txt",
+		"grep -n foo f > JOB/.hidden.txt",
+		"grep -n foo f > JOB/config",
+		"grep -n foo f > JOB/run.sh",
+		"grep -n foo f > JOB/../out.txt",
+		"grep -n foo f > JOBx/out.txt",
+		"grep -n foo f > JOB",            // the directory itself
+		"grep -n foo f > PARENT/out.txt", // the job folder, one level above tmp
+	} {
+		c = strings.NewReplacer("JOB", jobTmp, "PARENT", filepath.Dir(jobTmp)).Replace(c)
+		if got := engine.ClassifyWith(c, both).Class; got != engine.NotReadOnly {
+			t.Errorf("%q = %v, want FallThrough", c, got)
+		}
+	}
+	// No job root: a write there prompts as before.
+	if c := "grep -n foo f > " + jobTmp + "/out.txt"; classifyIn(c, pad) != engine.NotReadOnly {
+		t.Errorf("without a job root, %q should fall through", c)
+	}
+}
+
+func TestHookHostJobScratch(t *testing.T) {
+	pad := scratchFixture(t)
+	job := jobFixture(t)
+	ev := &claude.Event{ScratchpadDir: rawJSON(t, pad)}
+	for jobDir, want := range map[string][]string{
+		job:        {pad, job + "/tmp"},
+		"":         {pad},
+		job + "/.": {pad}, // invalid job folder: the scratchpad alone
+		"/":        {pad},
+	} {
+		got := hookHost(ev, jobDir).ScratchDirs()
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("hookHost(jobDir=%q).ScratchDirs() = %q, want %q", jobDir, got, want)
+		}
 	}
 }

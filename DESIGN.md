@@ -623,6 +623,25 @@ Residual, stated: the checks run at classify time, so a process racing to swap t
 target before bash opens it is not prevented — but anything able to do that already
 runs code as this user.
 
+**A second root: a background job's tmp folder (since 2026-11-19).** Claude Code tells
+a background job to put temporary files in `$CLAUDE_JOB_DIR/tmp`, but the event's
+`scratchpad_dir` still names the session scratchpad, so those writes prompted. A
+probe showed the harness injects `CLAUDE_JOB_DIR` into each hook process's
+environment, though it is absent from the `claude` process's own. The hook adds
+`$CLAUDE_JOB_DIR/tmp` as a second root (`hookHost`, `validJobScratchDir`). The Host
+offers a list of roots (`ScratchDirs`), and a target must be a top-level data file
+in one of them. The argument is the same, plus two points:
+
+- **The value is the harness's, not the command's.** The hook reads its own
+  environment, which a command cannot set: env-prefix assignments never bind, and
+  the hook is a separate process.
+- **It passes every check the event's scratchpad does**, built by concatenation and
+  not `filepath.Join`, so an unclean value stays unclean and is refused. `check`
+  keeps no scratch root, as before.
+
+Not covered: a target spelled through `$CLAUDE_JOB_DIR` itself. That needs the engine
+to trust one environment variable's value, a separate decision (FUTURE-WORK §10).
+
 ## Deferred wrapper shapes
 
 Useful but each needs its own handling; bundling them into v1 would obscure the
