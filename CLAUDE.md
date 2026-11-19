@@ -171,6 +171,8 @@ nix flake check      # runs 2 checks: the corpus (checks.tests) AND a permissive
                      # license guard (checks.licenses, go-licenses check) — MUST pass
 nix build            # build the binary as a Nix derivation -> ./result/bin/classify-bash
 go run scripts/mutate.go testdata/mutants/*.json   # mutation pass: every safety check must be caught
+                     # default -run is the engine's tables only: a check guarded by cmd/ tests
+                     # (scratch roots, hookHost) needs "run" naming them, or it reads as a survivor
 SED_ORACLE=1 go test -run TestSedScriptAgainstGNUSandbox ./internal/engine/  # GNU sed judges the sed parser (~30 s; always in flake check)
 CORPUS=corpus.jsonl scripts/replay-diff.sh master  # per-record decisions vs a rev; exit 1 if an allow is lost
 FLAG_INVENTORY=- go test -run TestFlagInventory ./internal/engine/  # every (command path, flag) pair, for §9 audits
