@@ -48,6 +48,11 @@ type event struct {
 	// on every PreToolUse event; it caused the 2026-09-06/07 outages under the
 	// old strict decoder.
 	ScratchpadDir json.RawMessage `json:"scratchpad_dir"`
+	// Model and ContextWindow describe the session's model. Added by the
+	// harness on every PreToolUse event in Claude Code 2.1.358 (2026-12-30);
+	// under --mode=claude-strict they blocked every Bash call until enumerated.
+	Model         json.RawMessage `json:"model"`
+	ContextWindow json.RawMessage `json:"context_window"`
 }
 
 // toolInput is the Bash tool's input shape. command is the only field we

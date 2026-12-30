@@ -44,7 +44,7 @@ func TestDecodeEventReportsToolInputDrift(t *testing.T) {
 
 func TestDecodeEventNoDriftOnKnownPayload(t *testing.T) {
 	in := `{"hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"s","cwd":"/tmp",` +
-		`"prompt_id":"p","scratchpad_dir":"/tmp/x",` +
+		`"prompt_id":"p","scratchpad_dir":"/tmp/x","model":"m","context_window":1,` +
 		`"tool_input":{"command":"ls /tmp","description":"d","timeout":1,` +
 		`"dangerouslyDisableSandbox":false}}`
 
@@ -202,6 +202,9 @@ func TestEventDecodeAccepts(t *testing.T) {
 		// the strict decoder this blocked every Bash call for whole sessions —
 		// the incident that motivated tolerating unknown fields entirely.
 		`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"scratchpad_dir":"/tmp/scratch"}`,
+		// Claude Code 2.1.358 attaches top-level model and context_window to
+		// every event. Under --mode=claude-strict they blocked every Bash call.
+		`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"model":"claude-opus-5-6","context_window":1000000}`,
 	}
 	for _, body := range cases {
 		ev, drift, err := decodeEvent(strings.NewReader(body))
